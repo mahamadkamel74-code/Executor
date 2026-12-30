@@ -1,0 +1,18 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  dylib:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install lua
+      - run: |
+          clang -dynamiclib executor.c \
+            -I"$(brew --prefix lua)/include/lua" \
+            "$(brew --prefix lua)/lib/liblua.a" \
+            -install_name @rpath/libexecutor.dylib \
+            -o libexecutor.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libexecutor
+          path: libexecutor.dylib
