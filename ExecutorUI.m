@@ -2,7 +2,6 @@
 #import <QuartzCore/QuartzCore.h>
 #import "Executor.h"
 
-// ── Colors
 static UIColor *cDeep(void)   { return [UIColor colorWithRed:0.07 green:0.07 blue:0.09 alpha:1]; }
 static UIColor *cCard(void)   { return [UIColor colorWithRed:0.13 green:0.13 blue:0.16 alpha:1]; }
 static UIColor *cLight(void)  { return [UIColor colorWithWhite:0.95 alpha:1]; }
@@ -11,7 +10,6 @@ static UIColor *cAccent(void) { return [UIColor colorWithRed:0.10 green:0.78 blu
 static UIColor *cDanger(void) { return [UIColor colorWithRed:0.95 green:0.36 blue:0.36 alpha:1]; }
 static UIColor *cBorder(void) { return [UIColor colorWithWhite:0.22 alpha:1]; }
 
-// ── Paths
 static NSString *ollieBase(void) {
     NSString *base = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/OllieExec"];
     [[NSFileManager defaultManager] createDirectoryAtPath:base
@@ -28,7 +26,6 @@ static NSString *configPath(void) {
     return [ollieBase() stringByAppendingPathComponent:@"config.plist"];
 }
 
-// ── Forward decls
 @class ExecWindow, ExecPanel, FloatButton;
 
 static ExecWindow *gWin = nil;
@@ -40,17 +37,14 @@ static NSDictionary *loadPanelState(void);
 static void showPanel(BOOL animate);
 static void hidePanel(void);
 
-// ── Window
 @interface ExecWindow : UIWindow
 - (void)toggle;
 - (void)floatPan:(UIPanGestureRecognizer *)g;
 @end
 
-// ── Float button
 @interface FloatButton : UIButton
 @end
 
-// ── Panel
 @interface ExecPanel : UIView
 @property (nonatomic, strong) UIView *topBar;
 @property (nonatomic, strong) UITextView *editor;
@@ -322,7 +316,6 @@ static void hidePanel(void);
 
     UIViewController *vc = [self topVC];
     if (vc) {
-        // iPad: popover anchor بۆ action sheet
         if (ac.popoverPresentationController) {
             ac.popoverPresentationController.sourceView = self;
             ac.popoverPresentationController.sourceRect = CGRectMake(self.bounds.size.width / 2,
@@ -389,7 +382,6 @@ static void hidePanel(void);
 
 @end
 
-// ── State + show/hide
 static void savePanelState(BOOL visible, CGPoint pos) {
     NSDictionary *d = @{@"visible": @(visible), @"x": @(pos.x), @"y": @(pos.y)};
     [d writeToFile:configPath() atomically:YES];
