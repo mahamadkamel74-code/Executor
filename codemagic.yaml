@@ -1,0 +1,52 @@
+workflows:
+  ios-dylib:
+    name: Build OllieExec dylib
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      vars:
+        THEOS: $HOME/theos
+        PATH: "$HOME/theos/bin:$PATH"
+    scripts:
+      - name: Install deps
+        script: |
+          brew install ldid || true
+          brew install make || true
+          xcodebuild -version || true
+
+      - name: Install Theos
+        script: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git $THEOS
+          mkdir -p $THEOS/sdks
+          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
+          cp -r /tmp/sdks/iPhoneOS16.5.sdk $THEOS/sdks/ || \
+          cp -r /tmp/sdks/iPhoneOS15.6.sdk $THEOS/sdks/ || true
+          ls $THEOS/sdks/
+
+      - name: Fetch fishhook + luau headers
+        script: |
+          curl -O https://raw.githubusercontent.com/facebook/fishhook/main/fishhook.h
+          curl -O https://raw.githubusercontent.com/facebook/fishhook/main/fishhook.c
+          git clone --depth 1 https://github.com/Roblox/luau.git _luau
+          mkdir -p luau
+          cp _luau/VM/include/*.h luau/ 2>/dev/null || true
+          cp _luau/CLI/include/*.h luau/ 2>/dev/null || true
+          ls luau/
+
+      - name: Build dylib
+        script: |
+          export PATH=$THEOS/bin:$PATH
+          make package 2>&1
+          find .theos -name '*.dylib' -print
+
+    artifacts:
+      - .theos/obj/**/*.dylib
+      - .theos/obj/**/OllieExec.dylib
+
+    publishing:
+      email:
+        recipients:
+          - your@email.com
+        notify:
+          success: true
+          failure: true
