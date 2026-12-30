@@ -289,7 +289,7 @@ static void hidePanel(void);
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:scriptsDir() error:nil];
     for (NSString *f in files) {
-        if ([f.pathExtension.lowerCaseString isEqualToString:@"lua"]) [names addObject:f];
+        if ([f.pathExtension.lowercaseString isEqualToString:@"lua"]) [names addObject:f];
     }
 
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Saved scripts"
