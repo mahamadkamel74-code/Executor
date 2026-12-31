@@ -456,8 +456,12 @@ void showExecutorUI(void) {
         [gFloat addGestureRecognizer:fpan];
 
         if ([state[@"visible"] boolValue]) showPanel(NO);
-        else gPanel.hidden = YES;
-    });
+else {
+    gPanel.hidden = NO;
+    gPanel.tabs.selectedSegmentIndex = 1;
+    [gPanel tabChanged];
+}
+    }
 }
 
 void hideExecutorUI(void) {
