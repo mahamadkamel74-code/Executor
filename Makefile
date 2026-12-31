@@ -15,7 +15,9 @@ LUAU_INCLUDES = \
 	-I$(LUAU_ROOT)/Ast/include \
 	-I$(LUAU_ROOT)/Ast/src \
 	-I$(LUAU_ROOT)/Common/include \
-	-I$(LUAU_ROOT)/Common/src
+	-I$(LUAU_ROOT)/Common/src \
+	-I$(LUAU_ROOT)/CodeGen/include \
+	-I$(LUAU_ROOT)/VM/include
 
 LUAU_SOURCES = \
 	$(wildcard $(LUAU_ROOT)/Compiler/src/*.cpp) \
