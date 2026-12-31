@@ -24,7 +24,7 @@ workflows:
           cp -r /tmp/sdks/iPhoneOS16.5.sdk $THEOS/sdks/ || \
           cp -r /tmp/sdks/iPhoneOS15.6.sdk $THEOS/sdks/ || true
           ls $THEOS/sdks/
-
+          
       - name: Fetch Luau compiler sources
         script: |
           set -euxo pipefail
@@ -38,7 +38,7 @@ workflows:
           cp -r _luau/Ast/src luau/Ast/
           cp -r _luau/Common/src luau/Common/
           rm -rf _luau
-          ls luau/Luau/Compiler.h luau/Luau/BytecodeBuilder.h
+          ls luau/Luau/Compiler.h
 
       - name: Build dylib
         script: |
