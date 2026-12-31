@@ -10,12 +10,14 @@ workflows:
     scripts:
       - name: Install deps
         script: |
+          set -e
           brew install ldid || true
           brew install make || true
           xcodebuild -version || true
 
       - name: Install Theos
         script: |
+          set -e
           git clone --recursive --depth 1 https://github.com/theos/theos.git $THEOS
           mkdir -p $THEOS/sdks
           git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
@@ -25,20 +27,25 @@ workflows:
 
       - name: Fetch Luau compiler sources
         script: |
-          git clone --depth 1 https://github.com/luau-lang/luau.git _luau
-          mkdir -p luau/Luau
-          cp -r _luau/Compiler/include/Luau/* luau/Luau/
-          cp -r _luau/Ast/include/Luau/* luau/Luau/
-          cp -r _luau/Common/include/Luau/* luau/Luau/
-          mkdir -p luau/Compiler luau/Ast luau/Common
+          set -euxo pipefail
+          rm -rf _luau luau
+          git clone --depth 1 https://github.com/luau-lang/luau.git _luau || \
+          git clone --depth 1 https://github.com/Roblox/luau.git _luau
+          mkdir -p luau/Luau luau/Compiler luau/Ast luau/Common
+          cp -r _luau/Compiler/include/Luau/. luau/Luau/
+          cp -r _luau/Ast/include/Luau/. luau/Luau/
+          cp -r _luau/Common/include/Luau/. luau/Luau/
           cp -r _luau/Compiler/src luau/Compiler/
           cp -r _luau/Ast/src luau/Ast/
           cp -r _luau/Common/src luau/Common/
           rm -rf _luau
-          ls luau/Luau/ | head
+          echo "=== Luau headers ==="
+          find luau -name 'BytecodeBuilder.h' -o -name 'Compiler.h'
+          ls -la luau/Luau | head
 
       - name: Build dylib
         script: |
+          set -e
           export PATH=$THEOS/bin:$PATH
           make package 2>&1
           find .theos -name '*.dylib' -print
