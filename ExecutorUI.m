@@ -91,32 +91,6 @@ static void hidePanel(void);
 }
 @end
 
-#pragma mark - ExecWindow
-
-@interface ExecWindow : UIWindow
-- (void)toggle;
-- (void)floatPan:(UIPanGestureRecognizer *)g;
-@end
-
-@implementation ExecWindow
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *v = [super hitTest:point withEvent:event];
-    if (v == self || v == self.rootViewController.view) return nil;
-    return v;
-}
-- (void)toggle {
-    if (!gPanel) return;
-    if (gPanel.hidden) showPanel(YES);
-    else hidePanel();
-}
-- (void)floatPan:(UIPanGestureRecognizer *)g {
-    CGPoint t = [g translationInView:self.rootViewController.view];
-    CGPoint c = gFloat.center;
-    gFloat.center = CGPointMake(c.x + t.x, c.y + t.y);
-    [g setTranslation:CGPointZero inView:self.rootViewController.view];
-}
-@end
-
 #pragma mark - ScriptCell
 
 @interface ScriptCell : UIButton
@@ -179,9 +153,9 @@ static void hidePanel(void);
 @property (nonatomic, strong) UIScrollView *savedScroll;
 @property (nonatomic, strong) UIView *consoleHeader;
 @property (nonatomic, strong) UITextField *filterField;
-@property (nonatomic, strong) UIButton *autoscrollBtn, *copyLatestBtn;
+@property (nonatomic, strong) UIButton *autoscrollBtn, *latestCopyBtn;
 @property (nonatomic, strong) UILabel *statusLbl;
-@property (nonatomic, strong) UIButton *clearBtn, *copyBtn, *saveBtn, *execBtn;
+@property (nonatomic, strong) UIButton *clearBtn, *scriptCopyBtn, *saveBtn, *execBtn;
 @property (nonatomic, strong) UIActivityIndicatorView *spin;
 @property (nonatomic, strong) NSMutableString *logBuf;
 @property (nonatomic, strong) NSMutableArray<NSString *> *logLines;
@@ -338,17 +312,17 @@ static void hidePanel(void);
     self.consoleHeader.hidden = YES;
     [self.content addSubview:self.consoleHeader];
 
-    self.copyLatestBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.copyLatestBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.copyLatestBtn setTitle:@"⧉ Copy" forState:UIControlStateNormal];
-    [self.copyLatestBtn setTitleColor:cLight() forState:UIControlStateNormal];
-    self.copyLatestBtn.titleLabel.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-    self.copyLatestBtn.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
-    self.copyLatestBtn.layer.cornerRadius = 8;
-    self.copyLatestBtn.layer.borderWidth = 1;
-    self.copyLatestBtn.layer.borderColor = cHair().CGColor;
-    [self.copyLatestBtn addTarget:self action:@selector(copyLog) forControlEvents:UIControlEventTouchUpInside];
-    [self.consoleHeader addSubview:self.copyLatestBtn];
+    self.latestCopyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.latestCopyBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.latestCopyBtn setTitle:@"⧉ Copy" forState:UIControlStateNormal];
+    [self.latestCopyBtn setTitleColor:cLight() forState:UIControlStateNormal];
+    self.latestCopyBtn.titleLabel.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
+    self.latestCopyBtn.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
+    self.latestCopyBtn.layer.cornerRadius = 8;
+    self.latestCopyBtn.layer.borderWidth = 1;
+    self.latestCopyBtn.layer.borderColor = cHair().CGColor;
+    [self.latestCopyBtn addTarget:self action:@selector(copyLog) forControlEvents:UIControlEventTouchUpInside];
+    [self.consoleHeader addSubview:self.latestCopyBtn];
 
     self.filterField = [[UITextField alloc] init];
     self.filterField.translatesAutoresizingMaskIntoConstraints = NO;
@@ -418,17 +392,17 @@ static void hidePanel(void);
         [self.consoleHeader.trailingAnchor constraintEqualToAnchor:self.content.trailingAnchor],
         [self.consoleHeader.heightAnchor constraintEqualToConstant:32],
 
-        [self.copyLatestBtn.leadingAnchor constraintEqualToAnchor:self.consoleHeader.leadingAnchor],
-        [self.copyLatestBtn.topAnchor constraintEqualToAnchor:self.consoleHeader.topAnchor],
-        [self.copyLatestBtn.bottomAnchor constraintEqualToAnchor:self.consoleHeader.bottomAnchor],
-        [self.copyLatestBtn.widthAnchor constraintEqualToConstant:66],
+        [self.latestCopyBtn.leadingAnchor constraintEqualToAnchor:self.consoleHeader.leadingAnchor],
+        [self.latestCopyBtn.topAnchor constraintEqualToAnchor:self.consoleHeader.topAnchor],
+        [self.latestCopyBtn.bottomAnchor constraintEqualToAnchor:self.consoleHeader.bottomAnchor],
+        [self.latestCopyBtn.widthAnchor constraintEqualToConstant:66],
 
         [self.autoscrollBtn.trailingAnchor constraintEqualToAnchor:self.consoleHeader.trailingAnchor],
         [self.autoscrollBtn.topAnchor constraintEqualToAnchor:self.consoleHeader.topAnchor],
         [self.autoscrollBtn.bottomAnchor constraintEqualToAnchor:self.consoleHeader.bottomAnchor],
         [self.autoscrollBtn.widthAnchor constraintEqualToConstant:66],
 
-        [self.filterField.leadingAnchor constraintEqualToAnchor:self.copyLatestBtn.trailingAnchor constant:6],
+        [self.filterField.leadingAnchor constraintEqualToAnchor:self.latestCopyBtn.trailingAnchor constant:6],
         [self.filterField.trailingAnchor constraintEqualToAnchor:self.autoscrollBtn.leadingAnchor constant:-6],
         [self.filterField.topAnchor constraintEqualToAnchor:self.consoleHeader.topAnchor],
         [self.filterField.bottomAnchor constraintEqualToAnchor:self.consoleHeader.bottomAnchor],
@@ -474,17 +448,17 @@ static void hidePanel(void);
     [self.clearBtn addTarget:self action:@selector(clear) forControlEvents:UIControlEventTouchUpInside];
     [actionBar addSubview:self.clearBtn];
 
-    self.copyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.copyBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.copyBtn setTitle:@"Copy" forState:UIControlStateNormal];
-    [self.copyBtn setTitleColor:cLight() forState:UIControlStateNormal];
-    self.copyBtn.titleLabel.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-    self.copyBtn.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
-    self.copyBtn.layer.cornerRadius = 9;
-    self.copyBtn.layer.borderWidth = 1;
-    self.copyBtn.layer.borderColor = cHair().CGColor;
-    [self.copyBtn addTarget:self action:@selector(copyCurrent) forControlEvents:UIControlEventTouchUpInside];
-    [actionBar addSubview:self.copyBtn];
+    self.scriptCopyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.scriptCopyBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.scriptCopyBtn setTitle:@"Copy" forState:UIControlStateNormal];
+    [self.scriptCopyBtn setTitleColor:cLight() forState:UIControlStateNormal];
+    self.scriptCopyBtn.titleLabel.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
+    self.scriptCopyBtn.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
+    self.scriptCopyBtn.layer.cornerRadius = 9;
+    self.scriptCopyBtn.layer.borderWidth = 1;
+    self.scriptCopyBtn.layer.borderColor = cHair().CGColor;
+    [self.scriptCopyBtn addTarget:self action:@selector(copyCurrent) forControlEvents:UIControlEventTouchUpInside];
+    [actionBar addSubview:self.scriptCopyBtn];
 
     self.saveBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     self.saveBtn.translatesAutoresizingMaskIntoConstraints = NO;
@@ -529,12 +503,12 @@ static void hidePanel(void);
         [self.clearBtn.bottomAnchor constraintEqualToAnchor:actionBar.bottomAnchor],
         [self.clearBtn.widthAnchor constraintEqualToConstant:52],
 
-        [self.copyBtn.leadingAnchor constraintEqualToAnchor:self.clearBtn.trailingAnchor constant:6],
-        [self.copyBtn.topAnchor constraintEqualToAnchor:actionBar.topAnchor],
-        [self.copyBtn.bottomAnchor constraintEqualToAnchor:actionBar.bottomAnchor],
-        [self.copyBtn.widthAnchor constraintEqualToConstant:52],
+        [self.scriptCopyBtn.leadingAnchor constraintEqualToAnchor:self.clearBtn.trailingAnchor constant:6],
+        [self.scriptCopyBtn.topAnchor constraintEqualToAnchor:actionBar.topAnchor],
+        [self.scriptCopyBtn.bottomAnchor constraintEqualToAnchor:actionBar.bottomAnchor],
+        [self.scriptCopyBtn.widthAnchor constraintEqualToConstant:52],
 
-        [self.saveBtn.leadingAnchor constraintEqualToAnchor:self.copyBtn.trailingAnchor constant:6],
+        [self.saveBtn.leadingAnchor constraintEqualToAnchor:self.scriptCopyBtn.trailingAnchor constant:6],
         [self.saveBtn.topAnchor constraintEqualToAnchor:actionBar.topAnchor],
         [self.saveBtn.bottomAnchor constraintEqualToAnchor:actionBar.bottomAnchor],
         [self.saveBtn.widthAnchor constraintEqualToConstant:52],
@@ -604,7 +578,9 @@ static void hidePanel(void);
     } else {
         NSArray *f = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:scriptsDir() error:nil];
         NSUInteger cnt = 0;
-        for (NSString *x in f) if ([x.pathExtension.lowercased isEqualToString:@"lua"]) cnt++;
+        for (NSString *x in f) {
+            if ([[x.pathExtension lowercaseString] isEqualToString:@"lua"]) cnt++;
+        }
         self.statusLbl.text = [NSString stringWithFormat:@"%lu saved scripts", (unsigned long)cnt];
     }
 }
@@ -652,7 +628,9 @@ static void hidePanel(void);
 
     NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:scriptsDir() error:nil];
     NSMutableArray *luaFiles = [NSMutableArray array];
-    for (NSString *f in files) if ([f.pathExtension.lowercased isEqualToString:@"lua"]) [luaFiles addObject:f];
+    for (NSString *f in files) {
+        if ([[f.pathExtension lowercaseString] isEqualToString:@"lua"]) [luaFiles addObject:f];
+    }
     [luaFiles sortUsingSelector:@selector(compare:)];
 
     if (luaFiles.count == 0) {
@@ -870,6 +848,32 @@ static void hidePanel(void);
     return vc;
 }
 
+@end
+
+#pragma mark - ExecWindow
+
+@interface ExecWindow : UIWindow
+- (void)toggle;
+- (void)floatPan:(UIPanGestureRecognizer *)g;
+@end
+
+@implementation ExecWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *v = [super hitTest:point withEvent:event];
+    if (v == self || v == self.rootViewController.view) return nil;
+    return v;
+}
+- (void)toggle {
+    if (!gPanel) return;
+    if (gPanel.hidden) showPanel(YES);
+    else hidePanel();
+}
+- (void)floatPan:(UIPanGestureRecognizer *)g {
+    CGPoint t = [g translationInView:self.rootViewController.view];
+    CGPoint c = gFloat.center;
+    gFloat.center = CGPointMake(c.x + t.x, c.y + t.y);
+    [g setTranslation:CGPointZero inView:self.rootViewController.view];
+}
 @end
 
 #pragma mark - پاشەکەوتکردنی دۆخ
