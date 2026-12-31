@@ -30,19 +30,23 @@ workflows:
           set -euxo pipefail
           rm -rf _luau luau
           git clone --depth 1 https://github.com/luau-lang/luau.git _luau
-          mkdir -p luau/Luau luau/Compiler luau/Ast luau/Common
+          mkdir -p luau/Luau luau/Compiler/include luau/Ast/include luau/Common/include
+          cp -r _luau/Compiler/include/. luau/Compiler/include/
+          cp -r _luau/Ast/include/. luau/Ast/include/
+          cp -r _luau/Common/include/. luau/Common/include/
           cp -r _luau/Compiler/include/Luau/. luau/Luau/
           cp -r _luau/Ast/include/Luau/. luau/Luau/
           cp -r _luau/Common/include/Luau/. luau/Luau/
           BYTECODE_HDR="$(find _luau -name 'BytecodeBuilder.h' | head -n 1)"
           if [ -n "$BYTECODE_HDR" ]; then
             cp "$BYTECODE_HDR" luau/Luau/
+            cp "$BYTECODE_HDR" luau/Compiler/include/
           fi
           cp -r _luau/Compiler/src luau/Compiler/
           cp -r _luau/Ast/src luau/Ast/
           cp -r _luau/Common/src luau/Common/
           rm -rf _luau
-          ls -la luau/Luau/Compiler.h luau/Luau/BytecodeBuilder.h
+          ls -la luau/Compiler/include/luacode.h luau/Luau/Compiler.h
 
       - name: Build dylib
         script: |
