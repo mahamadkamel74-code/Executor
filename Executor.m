@@ -1,8 +1,9 @@
-// Executor.m — جێگرەوە. Executor.h وەک خۆی.
+// Executor.m — جێگرەوەی تەواو. Executor.h وەک خۆی.
 #import "Executor.h"
 #import <substrate.h>
 #import <mach-o/dyld.h>
 #import <mach/mach.h>
+#import <mach/vm_map.h>
 #import <Foundation/Foundation.h>
 
 #include <string.h>
@@ -64,15 +65,19 @@ static void logLine(NSString *msg) {
 
 static int safeRead(uintptr_t addr, void *out, size_t n) {
     vm_size_t got = 0;
-    kern_return_t kr = mach_vm_read_overwrite(mach_task_self(),
-                                              (mach_vm_address_t)addr, n,
-                                              (mach_vm_address_t)(uintptr_t)out, &got);
+    kern_return_t kr = vm_read_overwrite(mach_task_self(),
+                                         (vm_address_t)addr,
+                                         (vm_size_t)n,
+                                         (vm_address_t)(uintptr_t)out,
+                                         &got);
     return (kr == KERN_SUCCESS && got == n);
 }
 
 static void safeWrite(uintptr_t addr, const void *src, size_t n) {
-    mach_vm_write(mach_task_self(), (mach_vm_address_t)addr,
-                  (vm_offset_t)(uintptr_t)src, (mach_msg_type_number_t)n);
+    vm_write(mach_task_self(),
+             (vm_address_t)addr,
+             (vm_offset_t)(uintptr_t)src,
+             (mach_msg_type_number_t)n);
 }
 
 /* ---------- base ـی بینایی ---------- */
