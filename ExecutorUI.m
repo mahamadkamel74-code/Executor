@@ -67,7 +67,7 @@ static NSDictionary *loadPanelState(void);
 static void showPanel(BOOL animate);
 static void hidePanel(void);
 
-#pragma mark - FloatButton (دوگمەی بازنەیی)
+#pragma mark - FloatButton
 
 @interface FloatButton : UIButton
 @end
@@ -117,7 +117,7 @@ static void hidePanel(void);
 }
 @end
 
-#pragma mark - ScriptCell (ڕیزەکانی سکریپت)
+#pragma mark - ScriptCell
 
 @interface ScriptCell : UIButton
 @property (nonatomic, strong) UILabel *nameLbl;
@@ -164,7 +164,7 @@ static void hidePanel(void);
 }
 @end
 
-#pragma mark - ExecPanel (پانێڵی سەرەکی)
+#pragma mark - ExecPanel
 
 @interface ExecPanel : UIView <UITextViewDelegate>
 @property (nonatomic, strong) UIVisualEffectView *glass;
@@ -214,7 +214,6 @@ static void hidePanel(void);
 }
 
 - (void)buildUI {
-    // شوشە
     UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
     self.glass = [[UIVisualEffectView alloc] initWithEffect:blur];
     self.glass.translatesAutoresizingMaskIntoConstraints = NO;
@@ -248,7 +247,6 @@ static void hidePanel(void);
         [tint.trailingAnchor constraintEqualToAnchor:root.trailingAnchor],
     ]];
 
-    // Bar ـی سەرەوە
     self.topBar = [UIView new];
     self.topBar.translatesAutoresizingMaskIntoConstraints = NO;
     [root addSubview:self.topBar];
@@ -294,7 +292,6 @@ static void hidePanel(void);
         [self.closeBtn.heightAnchor constraintEqualToConstant:36],
     ]];
 
-    // Tabs
     self.tabs = [[UISegmentedControl alloc] initWithItems:@[@"Script", @"Console", @"Saved"]];
     self.tabs.translatesAutoresizingMaskIntoConstraints = NO;
     self.tabs.selectedSegmentIndex = 0;
@@ -316,12 +313,10 @@ static void hidePanel(void);
         [self.tabs.heightAnchor constraintEqualToConstant:34],
     ]];
 
-    // ناوەڕۆک
     self.content = [UIView new];
     self.content.translatesAutoresizingMaskIntoConstraints = NO;
     [root addSubview:self.content];
 
-    // Editor
     self.editor = [[UITextView alloc] init];
     self.editor.translatesAutoresizingMaskIntoConstraints = NO;
     self.editor.backgroundColor = [UIColor colorWithWhite:1 alpha:0.03];
@@ -338,7 +333,6 @@ static void hidePanel(void);
     self.editor.text = @"print(\"hello from ollie exec\")\n";
     [self.content addSubview:self.editor];
 
-    // Console header (Copy latest + Filter + Autoscroll)
     self.consoleHeader = [UIView new];
     self.consoleHeader.translatesAutoresizingMaskIntoConstraints = NO;
     self.consoleHeader.hidden = YES;
@@ -387,7 +381,6 @@ static void hidePanel(void);
     [self.autoscrollBtn addTarget:self action:@selector(toggleAutoscroll) forControlEvents:UIControlEventTouchUpInside];
     [self.consoleHeader addSubview:self.autoscrollBtn];
 
-    // Console
     self.console = [[UITextView alloc] init];
     self.console.translatesAutoresizingMaskIntoConstraints = NO;
     self.console.backgroundColor = [UIColor colorWithWhite:1 alpha:0.03];
@@ -402,7 +395,6 @@ static void hidePanel(void);
     self.console.text = @"(no output yet — press Run on the Script tab)";
     [self.content addSubview:self.console];
 
-    // Saved scroll
     self.savedScroll = [[UIScrollView alloc] init];
     self.savedScroll.translatesAutoresizingMaskIntoConstraints = NO;
     self.savedScroll.backgroundColor = [UIColor clearColor];
@@ -411,7 +403,6 @@ static void hidePanel(void);
     self.savedScroll.alwaysBounceVertical = YES;
     [self.content addSubview:self.savedScroll];
 
-    // Constraints
     [NSLayoutConstraint activateConstraints:@[
         [self.content.topAnchor constraintEqualToAnchor:self.tabs.bottomAnchor constant:8],
         [self.content.leadingAnchor constraintEqualToAnchor:root.leadingAnchor constant:12],
@@ -453,7 +444,6 @@ static void hidePanel(void);
         [self.savedScroll.bottomAnchor constraintEqualToAnchor:self.content.bottomAnchor],
     ]];
 
-    // Status
     self.statusLbl = [UILabel new];
     self.statusLbl.translatesAutoresizingMaskIntoConstraints = NO;
     self.statusLbl.text = @"ready";
@@ -468,7 +458,6 @@ static void hidePanel(void);
         [self.statusLbl.heightAnchor constraintEqualToConstant:14],
     ]];
 
-    // Bar ـی خوارەوە
     UIView *actionBar = [UIView new];
     actionBar.translatesAutoresizingMaskIntoConstraints = NO;
     [root addSubview:actionBar];
@@ -636,7 +625,6 @@ static void hidePanel(void);
         [stack.widthAnchor constraintEqualToAnchor:self.savedScroll.frameLayoutGuide.widthAnchor],
     ]];
 
-    // BUILT-IN
     UILabel *h1 = [UILabel new];
     h1.text = @"BUILT-IN";
     h1.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightBold];
@@ -655,7 +643,6 @@ static void hidePanel(void);
         [stack addArrangedSubview:cell];
     }
 
-    // SAVED
     UILabel *h2 = [UILabel new];
     h2.text = @"SAVED";
     h2.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightBold];
@@ -757,3 +744,231 @@ static void hidePanel(void);
 
 - (void)toggleAutoscroll {
     self.autoscroll = !self.autoscroll;
+    [self.autoscrollBtn setTitleColor:(self.autoscroll ? cAccent() : cDim()) forState:UIControlStateNormal];
+    self.autoscrollBtn.layer.borderColor = (self.autoscroll ? cAccent() : cHair()).CGColor;
+}
+
+- (void)copyLog {
+    NSString *last = self.logLines.lastObject ?: @"";
+    [UIPasteboard generalPasteboard].string = last;
+    [self flashTitle:@"copied latest line"];
+}
+
+- (void)copyCurrent {
+    if (self.currentTab == 1) {
+        [UIPasteboard generalPasteboard].string = self.console.text ?: @"";
+        [self flashTitle:@"copied log"];
+    } else {
+        [UIPasteboard generalPasteboard].string = self.editor.text ?: @"";
+        [self flashTitle:@"copied script"];
+    }
+}
+
+- (void)flashTitle:(NSString *)msg {
+    NSString *old = self.titleLbl.text;
+    self.titleLbl.text = msg;
+    self.titleLbl.textColor = cAccent();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.1 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        self.titleLbl.text = old;
+        self.titleLbl.textColor = cLight();
+    });
+}
+
+- (void)saveScript {
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Save script"
+                                                                 message:@"name (no extension)"
+                                                          preferredStyle:UIAlertControllerStyleAlert];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"myscript";
+        tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        tf.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSString *name = ac.textFields.firstObject.text ?: @"";
+        name = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (name.length == 0) return;
+        if (![name hasSuffix:@".lua"]) name = [name stringByAppendingString:@".lua"];
+        NSString *path = [scriptsDir() stringByAppendingPathComponent:name];
+        [self.editor.text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [self log:[NSString stringWithFormat:@"saved: %@", name]];
+        [self refreshStatus];
+    }]];
+    UIViewController *vc = [self topVC];
+    if (vc) [vc presentViewController:ac animated:YES completion:nil];
+}
+
+- (void)clear {
+    if (self.currentTab == 1) {
+        [self.logLines removeAllObjects];
+        [self.logBuf setString:@""];
+        [self rebuildConsoleDisplay];
+        [self refreshStatus];
+    } else if (self.currentTab == 0) {
+        self.editor.text = @"";
+        [self saveDraft];
+        [self refreshStatus];
+    }
+}
+
+- (void)exec {
+    NSString *code = self.editor.text;
+    if (!code.length) return;
+    [self saveDraft];
+    [self.tabs setSelectedSegmentIndex:1];
+    [self tabChanged];
+    [self.spin startAnimating];
+    self.execBtn.titleLabel.alpha = 0.0;
+    [self log:[NSString stringWithFormat:@">>> %lu bytes", (unsigned long)code.length]];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        execLua(code);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [self.spin stopAnimating];
+            self.execBtn.titleLabel.alpha = 1.0;
+        });
+    });
+}
+
+- (void)log:(NSString *)m {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.logLines addObject:m ?: @""];
+        if (self.logLines.count > 2000) {
+            [self.logLines removeObjectsInRange:NSMakeRange(0, 500)];
+        }
+        [self.logBuf setString:[self.logLines componentsJoinedByString:@"\n"]];
+        [self rebuildConsoleDisplay];
+        if (self.currentTab == 1) [self refreshStatus];
+    });
+}
+
+- (void)textViewDidChange:(UITextView *)textView {
+    if (textView == self.editor) {
+        [self saveDraft];
+        [self refreshStatus];
+    }
+}
+
+- (void)close {
+    if (gPanel) {
+        gPanel.hidden = YES;
+        savePanelState(NO, gPanel.frame.origin, gPanel.frame.size.width, gPanel.frame.size.height);
+    }
+}
+
+- (UIViewController *)topVC {
+    UIViewController *vc = nil;
+    for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+        if ([s isKindOfClass:[UIWindowScene class]]) {
+            for (UIWindow *w in ((UIWindowScene *)s).windows) {
+                if (w.rootViewController) { vc = w.rootViewController; break; }
+            }
+        }
+        if (vc) break;
+    }
+    return vc;
+}
+
+@end
+
+#pragma mark - پاشەکەوتکردنی دۆخ
+
+static void savePanelState(BOOL visible, CGPoint pos, CGFloat w, CGFloat h) {
+    NSDictionary *d = @{@"visible": @(visible),
+                        @"x": @(pos.x),
+                        @"y": @(pos.y),
+                        @"w": @(w),
+                        @"h": @(h)};
+    [d writeToFile:configPath() atomically:YES];
+}
+
+static NSDictionary *loadPanelState(void) {
+    NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:configPath()];
+    return d ?: @{};
+}
+
+static void showPanel(BOOL animate) {
+    if (!gPanel) return;
+    if (animate) {
+        gPanel.alpha = 0;
+        gPanel.transform = CGAffineTransformMakeScale(0.92, 0.92);
+        gPanel.hidden = NO;
+        [UIView animateWithDuration:0.22 animations:^{
+            gPanel.alpha = 1;
+            gPanel.transform = CGAffineTransformIdentity;
+        }];
+    } else {
+        gPanel.hidden = NO;
+    }
+    savePanelState(YES, gPanel.frame.origin, gPanel.frame.size.width, gPanel.frame.size.height);
+}
+
+static void hidePanel(void) {
+    if (!gPanel) return;
+    [UIView animateWithDuration:0.18 animations:^{
+        gPanel.alpha = 0;
+        gPanel.transform = CGAffineTransformMakeScale(0.92, 0.92);
+    } completion:^(BOOL finished) {
+        if (gPanel) {
+            gPanel.hidden = YES;
+            gPanel.alpha = 1;
+            gPanel.transform = CGAffineTransformIdentity;
+        }
+    }];
+    savePanelState(NO, gPanel.frame.origin, gPanel.frame.size.width, gPanel.frame.size.height);
+}
+
+#pragma mark - UI entry points
+
+void showExecutorUI(void) {
+    if (gWin) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindowScene *scene = nil;
+        for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+            if ([s isKindOfClass:[UIWindowScene class]]) { scene = (UIWindowScene *)s; break; }
+        }
+        if (!scene) return;
+
+        gWin = [[ExecWindow alloc] initWithWindowScene:scene];
+        gWin.windowLevel = UIWindowLevelAlert + 10;
+        gWin.backgroundColor = [UIColor clearColor];
+        gWin.rootViewController = [[UIViewController alloc] init];
+        gWin.rootViewController.view.backgroundColor = [UIColor clearColor];
+        [gWin makeKeyAndVisible];
+
+        NSDictionary *state = loadPanelState();
+        CGFloat x = state[@"x"] ? [state[@"x"] floatValue] : 20;
+        CGFloat y = state[@"y"] ? [state[@"y"] floatValue] : 90;
+        CGFloat w = state[@"w"] ? [state[@"w"] floatValue] : 340;
+        CGFloat h = state[@"h"] ? [state[@"h"] floatValue] : 500;
+
+        gPanel = [[ExecPanel alloc] init];
+        gPanel.frame = CGRectMake(x, y, w, h);
+        [gWin.rootViewController.view addSubview:gPanel];
+
+        gFloat = [[FloatButton alloc] initWithFrame:CGRectMake(16, 120, 44, 44)];
+        [gFloat addTarget:gWin action:@selector(toggle) forControlEvents:UIControlEventTouchUpInside];
+        [gWin.rootViewController.view addSubview:gFloat];
+
+        UIPanGestureRecognizer *fpan = [[UIPanGestureRecognizer alloc] initWithTarget:gWin
+                                                                               action:@selector(floatPan:)];
+        [gFloat addGestureRecognizer:fpan];
+
+        if ([state[@"visible"] boolValue]) showPanel(NO);
+        else {
+            gPanel.hidden = NO;
+            gPanel.tabs.selectedSegmentIndex = 1;
+            [gPanel tabChanged];
+        }
+    });
+}
+
+void hideExecutorUI(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (gPanel) gPanel.hidden = YES;
+        if (gFloat) { [gFloat removeFromSuperview]; gFloat = nil; }
+        if (gWin) { gWin.hidden = YES; gWin = nil; }
+        gPanel = nil;
+    });
+}
