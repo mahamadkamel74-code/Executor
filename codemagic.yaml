@@ -33,8 +33,9 @@ workflows:
           set -euo pipefail
           rm -rf luau
           git clone --depth 1 https://github.com/luau-lang/luau.git luau
-          ls -la luau/Compiler/include/Luau/Compiler.h luau/Compiler/include/luacode.h
-          find luau -name "*BytecodeBuilder*" -print
+          mkdir -p luau/Compiler/include/Luau
+          find luau -name 'BytecodeBuilder.h' -exec cp {} luau/Compiler/include/Luau/ \;
+          ls -la luau/Compiler/include/Luau/BytecodeBuilder.h luau/Compiler/include/Luau/Compiler.h luau/Compiler/include/luacode.h
 
       - name: Build dylib
         script: |
