@@ -47,8 +47,9 @@ workflows:
       - name: Build dylib
         script: |
           set -e
-          export PATH=$THEOS/bin:$PATH
-          make clean
+          export THEOS=$HOME/theos
+          export PATH="$THEOS/bin:$PATH"
+          rm -rf .theos
           make package 2>&1
           find .theos -name '*.dylib' -print
 
