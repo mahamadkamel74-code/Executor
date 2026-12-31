@@ -6,23 +6,33 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = OllieExec
 
-LUAU_DIR = luau
-LUAU_INC = -I. \
-           -I$(LUAU_DIR) \
-           -I$(LUAU_DIR)/Compiler/include \
-           -I$(LUAU_DIR)/Ast/include \
-           -I$(LUAU_DIR)/Common/include
+LUAU_ROOT = luau
 
-LUAU_SRC = $(wildcard $(LUAU_DIR)/Compiler/src/*.cpp) \
-           $(wildcard $(LUAU_DIR)/Ast/src/*.cpp) \
-           $(wildcard $(LUAU_DIR)/Common/src/*.cpp)
+LUAU_INCLUDES = \
+	-I. \
+	-I$(LUAU_ROOT)/Compiler/include \
+	-I$(LUAU_ROOT)/Compiler/src \
+	-I$(LUAU_ROOT)/Ast/include \
+	-I$(LUAU_ROOT)/Ast/src \
+	-I$(LUAU_ROOT)/Common/include \
+	-I$(LUAU_ROOT)/Common/src
 
-OllieExec_FILES = Executor.m ExecutorUI.m luau_compile.mm $(LUAU_SRC)
+LUAU_SOURCES = \
+	$(wildcard $(LUAU_ROOT)/Compiler/src/*.cpp) \
+	$(wildcard $(LUAU_ROOT)/Ast/src/*.cpp) \
+	$(wildcard $(LUAU_ROOT)/Common/src/*.cpp)
+
+OllieExec_FILES = \
+	Executor.m \
+	ExecutorUI.m \
+	luau_compile.mm \
+	$(LUAU_SOURCES)
+
 OllieExec_FRAMEWORKS = UIKit Foundation QuartzCore
 OllieExec_LIBRARIES = substrate
 
-OllieExec_CFLAGS = -fobjc-arc $(LUAU_INC)
-OllieExec_CXXFLAGS = -std=c++17 -fobjc-arc $(LUAU_INC)
-OllieExec_CCFLAGS = -std=c++17 $(LUAU_INC)
+OllieExec_CFLAGS = -fobjc-arc $(LUAU_INCLUDES)
+OllieExec_CXXFLAGS = -std=c++17 -fobjc-arc $(LUAU_INCLUDES)
+OllieExec_CCFLAGS = -std=c++17 $(LUAU_INCLUDES)
 
 include $(THEOS_MAKE_PATH)/tweak.mk
