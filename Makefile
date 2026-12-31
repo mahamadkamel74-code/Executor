@@ -14,8 +14,8 @@ LUAU_SRC = $(wildcard $(LUAU_DIR)/Compiler/src/*.cpp) \
 
 OllieExec_FILES = Executor.m ExecutorUI.m luau_compile.mm $(LUAU_SRC)
 OllieExec_FRAMEWORKS = UIKit Foundation QuartzCore
-OllieExec_CFLAGS = -fobjc-arc -I. -I$(LUAU_DIR)/Compiler/include -I$(LUAU_DIR)/Ast/include -I$(LUAU_DIR)/Common/include
-OllieExec_CCFLAGS = -std=c++17 -I. -I$(LUAU_DIR)/Compiler/include -I$(LUAU_DIR)/Ast/include -I$(LUAU_DIR)/Common/include
+OllieExec_CFLAGS = -fobjc-arc -I. -I$(LUAU_DIR)
+OllieExec_CCFLAGS = -std=c++17 -I. -I$(LUAU_DIR)
 OllieExec_LIBRARIES = substrate
 
 include $(THEOS_MAKE_PATH)/tweak.mk
