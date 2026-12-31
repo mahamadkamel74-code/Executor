@@ -34,6 +34,10 @@ workflows:
           cp -r _luau/Compiler/include/Luau/. luau/Luau/
           cp -r _luau/Ast/include/Luau/. luau/Luau/
           cp -r _luau/Common/include/Luau/. luau/Luau/
+          BYTECODE_HDR="$(find _luau -name 'BytecodeBuilder.h' | head -n 1)"
+          if [ -n "$BYTECODE_HDR" ]; then
+            cp "$BYTECODE_HDR" luau/Luau/
+          fi
           cp -r _luau/Compiler/src luau/Compiler/
           cp -r _luau/Ast/src luau/Ast/
           cp -r _luau/Common/src luau/Common/
