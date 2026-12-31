@@ -31,14 +31,14 @@ jobs:
             https://github.com/theos/sdks/releases/download/master/iPhoneOS16.5.sdk.tar.xz && \
            tar xf $THEOS/sdks/iPhoneOS16.5.sdk.tar.xz -C $THEOS/sdks/)
 
-      - name: Fetch fishhook + luau headers
+      - name: Fetch Luau compiler sources
         run: |
-          curl -O https://raw.githubusercontent.com/facebook/fishhook/main/fishhook.h
-          curl -O https://raw.githubusercontent.com/facebook/fishhook/main/fishhook.c
-          git clone --depth 1 https://github.com/Roblox/luau.git _luau
-          mkdir -p luau
-          cp _luau/VM/include/*.h luau/ 2>/dev/null || true
-          cp _luau/CLI/include/*.h luau/ 2>/dev/null || true
+          git clone --depth 1 https://github.com/luau-lang/luau.git _luau
+          mkdir -p luau/Compiler luau/Ast luau/Common
+          cp -r _luau/Compiler/src _luau/Compiler/include luau/Compiler/
+          cp -r _luau/Ast/src _luau/Ast/include luau/Ast/
+          cp -r _luau/Common/src _luau/Common/include luau/Common/
+          rm -rf _luau
 
       - name: Build dylib
         run: |
