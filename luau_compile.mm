@@ -1,40 +1,34 @@
-// luau_compile.mm
-#include "luau_compile.h"
-#include "RbxOffsets.h"
-
-#include "Luau/Compiler.h"
-#include "Luau/BytecodeBuilder.h"
-
+#import <Foundation/Foundation.h>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include "Luau/Compiler.h"
 
-class RbxEncoder final : public Luau::BytecodeEncoder {
-public:
-    uint8_t encodeOp(uint8_t op) override {
-        return static_cast<uint8_t>((op * RBX_OPCODE_ENCODE_KEY) & 0xff);
+extern "C" const char* compile_luau_bytecode(const char* src, size_t len, size_t* out_len) {
+    if (!src || len == 0 || !out_len) {
+        if (out_len) *out_len = 0;
+        return nullptr;
     }
-};
 
-extern "C" int ollie_compile_luau(const char *src, size_t len, void **out, size_t *outlen) {
-    if (!src || !len || !out || !outlen) return -1;
+    Luau::CompileOptions options{};
+    options.optimizationLevel = 1;
+    options.debugLevel = 1;
 
-    Luau::CompileOptions opts;
-    opts.optimizationLevel = 1;
-    opts.debugLevel = 1;
-    opts.typeInfoLevel = 0;
+    Luau::ParseOptions parseOptions{};
 
-    RbxEncoder enc;
-    std::string bc = Luau::compile(std::string(src, len), opts, {}, &enc);
-    if (bc.empty()) return -2;
+    std::string source(src, len);
+    std::string bytecode = Luau::compile(source, options, parseOptions);
 
-    void *buf = std::malloc(bc.size());
-    if (!buf) return -3;
-    std::memcpy(buf, bc.data(), bc.size());
+    if (bytecode.empty()) {
+        *out_len = 0;
+        return nullptr;
+    }
 
-    *out = buf;
-    *outlen = bc.size();
-    return 0;
+    char* buffer = (char*)malloc(bytecode.size());
+    if (!buffer) {
+        *out_len = 0;
+        return nullptr;
+    }
+
+    memcpy(buffer, bytecode.data(), bytecode.size());
+    *out_len = bytecode.size();
+    return buffer;
 }
-
-extern "C" void ollie_free_luau(void *p) { std::free(p); }
