@@ -6,13 +6,15 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = OllieExec
 
+# ئەگەر ناو یان جێگەی فۆڵدەری Luau جیاوازە، لێرە بیگۆڕە
 LUAU_DIR = luau
 
 LUAU_INC = -I. \
            -I$(LUAU_DIR)/Compiler/include \
            -I$(LUAU_DIR)/Ast/include \
            -I$(LUAU_DIR)/Common/include \
-           -I$(LUAU_DIR)/VM/include
+           -I$(LUAU_DIR)/VM/include \
+           -I$(LUAU_DIR)/CodeGen/include
 
 LUAU_SRC = $(wildcard $(LUAU_DIR)/Compiler/src/*.cpp) \
            $(wildcard $(LUAU_DIR)/Ast/src/*.cpp) \
