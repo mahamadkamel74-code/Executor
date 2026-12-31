@@ -47,11 +47,11 @@ workflows:
       - name: Build dylib
         script: |
           set -e
-          export THEOS=$HOME/theos
+          export THEOS="$HOME/theos"
           export PATH="$THEOS/bin:$PATH"
           rm -rf .theos
-          make package 2>&1
-          find .theos -name '*.dylib' -print
+          make -j$(sysctl -n hw.ncpu) || make
+          find . -name '*.dylib' -print
 
     artifacts:
       - .theos/obj/**/*.dylib
