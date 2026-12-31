@@ -1,285 +1,265 @@
+// Executor.m — جێگرەوە. Executor.h وەک خۆی.
 #import "Executor.h"
-#import "fishhook.h"
-
-#import <Foundation/Foundation.h>
+#import <substrate.h>
 #import <mach-o/dyld.h>
-#import <mach-o/loader.h>
-#import <mach-o/nlist.h>
+#import <mach/mach.h>
+#import <Foundation/Foundation.h>
 
 #include <string.h>
 #include <stdint.h>
+#include <unistd.h>
 
-#include "lua.h"
-#include "lualib.h"
+#include "RbxOffsets.h"
+#include "luau_compile.h"
 
 void *gRobloxLuaState = NULL;
 void (^gOnLog)(NSString *msg) = nil;
 
-typedef lua_State *(*t_lua_newstate)(void *, void *);
-typedef int (*t_luaL_loadbuffer)(lua_State *, const char *, size_t, const char *);
-typedef int (*t_lua_pcall)(lua_State *, int, int, int);
-typedef int (*t_lua_gettop)(lua_State *);
-typedef void (*t_lua_settop)(lua_State *, int);
-typedef const char *(*t_lua_tolstring)(lua_State *, int, size_t *);
-typedef void (*t_lua_getglobal)(lua_State *, const char *);
-typedef void (*t_lua_setglobal)(lua_State *, const char *);
-typedef int (*t_lua_type)(lua_State *, int);
-typedef void (*t_lua_pushcclosure)(lua_State *, lua_CFunction, int);
+typedef int  (*t_luau_load)(void *, const char *, const char *, size_t, int);
+typedef void *(*t_newthread)(void *);
+typedef int  (*t_gettop)(void *);
+typedef void (*t_settop)(void *, int);
+typedef const char *(*t_tolstring)(void *, int, size_t *);
+typedef int  (*t_task)(void *);
 
-static t_lua_newstate      p_lua_newstate = NULL;
-static t_luaL_loadbuffer   p_luaL_loadbuffer = NULL;
-static t_lua_pcall         p_lua_pcall = NULL;
-static t_lua_gettop        p_lua_gettop = NULL;
-static t_lua_settop        p_lua_settop = NULL;
-static t_lua_tolstring     p_lua_tolstring = NULL;
-static t_lua_getglobal     p_lua_getglobal = NULL;
-static t_lua_setglobal     p_lua_setglobal = NULL;
-static t_lua_type          p_lua_type = NULL;
-static t_lua_pushcclosure  p_lua_pushcclosure = NULL;
+static t_luau_load p_luau_load = NULL;
+static t_newthread p_newthread = NULL;
+static t_gettop    p_gettop = NULL;
+static t_settop    p_settop = NULL;
+static t_tolstring p_tolstring = NULL;
+static t_task      p_task_spawn = NULL;
+static t_task      p_task_defer = NULL;
+
+static NSMutableArray<NSString *> *gQueue = nil;
+static NSMutableString *gPendingLog = nil;
+static volatile BOOL gHooked = NO;
+static __thread BOOL tls_draining = NO;
+
+static void drainOnVM(void);
+
+/* ---------- لۆگ ---------- */
 
 static void logLine(NSString *msg) {
-    NSLog(@"[exec] %@", msg);
-    if (gOnLog) gOnLog(msg);
+    NSLog(@"[ollie] %@", msg);
+
+    if (!gPendingLog) gPendingLog = [NSMutableString new];
+    @synchronized (gPendingLog) {
+        [gPendingLog appendFormat:@"%@\n", msg];
+        if (gPendingLog.length > 65536) [gPendingLog setString:@""];
+    }
+
+    if (gOnLog) {
+        NSString *all = nil;
+        @synchronized (gPendingLog) {
+            all = [gPendingLog copy];
+            [gPendingLog setString:@""];
+        }
+        for (NSString *line in [all componentsSeparatedByString:@"\n"]) {
+            if (line.length) gOnLog(line);
+        }
+    }
 }
 
-static uintptr_t fileoff_to_addr(const struct mach_header_64 *header,
-                                 intptr_t slide,
-                                 uint32_t fileoff) {
-    const struct load_command *cmd =
-        (const struct load_command *)((const uint8_t *)header + sizeof(struct mach_header_64));
-    for (uint32_t c = 0; c < header->ncmds; c++) {
-        if (cmd->cmd == LC_SEGMENT_64) {
-            const struct segment_command_64 *seg = (const struct segment_command_64 *)cmd;
-            if (fileoff >= seg->fileoff && fileoff < seg->fileoff + seg->filesize) {
-                uint64_t off = fileoff - seg->fileoff;
-                return (uintptr_t)((intptr_t)seg->vmaddr + slide + (intptr_t)off);
-            }
-        }
-        cmd = (const struct load_command *)((const uint8_t *)cmd + cmd->cmdsize);
+/* ---------- یارمەتی میمۆری سەلامەت ---------- */
+
+static int safeRead(uintptr_t addr, void *out, size_t n) {
+    vm_size_t got = 0;
+    kern_return_t kr = mach_vm_read_overwrite(mach_task_self(),
+                                              (mach_vm_address_t)addr, n,
+                                              (mach_vm_address_t)(uintptr_t)out, &got);
+    return (kr == KERN_SUCCESS && got == n);
+}
+
+static void safeWrite(uintptr_t addr, const void *src, size_t n) {
+    mach_vm_write(mach_task_self(), (mach_vm_address_t)addr,
+                  (vm_offset_t)(uintptr_t)src, (mach_msg_type_number_t)n);
+}
+
+/* ---------- base ـی بینایی ---------- */
+
+static uintptr_t rbxBase(void) {
+    uint32_t n = _dyld_image_count();
+    for (uint32_t i = 0; i < n; i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (name && strstr(name, "RobloxLib.framework/RobloxLib"))
+            return (uintptr_t)_dyld_get_image_header(i);
     }
     return 0;
 }
 
-// ── Find symbol across all images; supports prefix search too
-static void *find_symbol(const char *name) {
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const struct mach_header_64 *header =
-            (const struct mach_header_64 *)_dyld_get_image_header(i);
-        if (!header || header->magic != MH_MAGIC_64) continue;
+/* ---------- identity ---------- */
 
-        intptr_t slide = _dyld_get_image_vmaddr_slide(i);
-        const struct load_command *cmd =
-            (const struct load_command *)((const uint8_t *)header + sizeof(struct mach_header_64));
+static void setThreadIdentity(void *L) {
+    uintptr_t es = 0;
+    if (!safeRead((uintptr_t)L + RBX_LUA_EXTRASPACE_OFF, &es, sizeof(es)) || !es)
+        return;
 
-        const struct symtab_command *symtab = NULL;
-        for (uint32_t c = 0; c < header->ncmds; c++) {
-            if (cmd->cmd == LC_SYMTAB) { symtab = (const struct symtab_command *)cmd; break; }
-            cmd = (const struct load_command *)((const uint8_t *)cmd + cmd->cmdsize);
-        }
-        if (!symtab) continue;
+    int32_t oldId = 0;
+    safeRead(es + RBX_ES_IDENTITY_OFF, &oldId, sizeof(oldId));
 
-        uintptr_t symAddr = fileoff_to_addr(header, slide, symtab->symoff);
-        uintptr_t strAddr = fileoff_to_addr(header, slide, symtab->stroff);
-        if (!symAddr || !strAddr) continue;
+    int32_t id = RBX_EXECUTOR_IDENTITY;
+    uint64_t caps = RBX_EXECUTOR_CAPS;
+    safeWrite(es + RBX_ES_IDENTITY_OFF, &id, sizeof(id));
+    safeWrite(es + RBX_ES_CAPS_OFF, &caps, sizeof(caps));
 
-        const struct nlist_64 *symbols = (const struct nlist_64 *)symAddr;
-        const char *strtab = (const char *)strAddr;
-
-        for (uint32_t s = 0; s < symtab->nsyms; s++) {
-            uint32_t strx = symbols[s].n_un.n_strx;
-            if (strx == 0 || strx >= symtab->strsize) continue;
-            const char *symName = strtab + strx;
-            if (strcmp(symName, name) == 0 && symbols[s].n_value != 0) {
-                return (void *)((intptr_t)symbols[s].n_value + slide);
-            }
-        }
-    }
-    return NULL;
+    logLine([NSString stringWithFormat:@"identity %d -> %d (es=%p)", oldId, id, (void *)es]);
 }
 
-// ── Count & list any symbols containing "lua" (diagnostic)
-static int dumpLuaSymbols(int maxToList) {
-    int found = 0;
-    int listed = 0;
-    uint32_t count = _dyld_image_count();
+/* ---------- جێبەجێکردن لەسەر VM thread ---------- */
 
-    for (uint32_t i = 0; i < count; i++) {
-        const struct mach_header_64 *header =
-            (const struct mach_header_64 *)_dyld_get_image_header(i);
-        if (!header || header->magic != MH_MAGIC_64) continue;
-
-        intptr_t slide = _dyld_get_image_vmaddr_slide(i);
-        const char *imgName = _dyld_get_image_name(i);
-        const struct load_command *cmd =
-            (const struct load_command *)((const uint8_t *)header + sizeof(struct mach_header_64));
-
-        const struct symtab_command *symtab = NULL;
-        for (uint32_t c = 0; c < header->ncmds; c++) {
-            if (cmd->cmd == LC_SYMTAB) { symtab = (const struct symtab_command *)cmd; break; }
-            cmd = (const struct load_command *)((const uint8_t *)cmd + cmd->cmdsize);
-        }
-        if (!symtab) continue;
-
-        uintptr_t symAddr = fileoff_to_addr(header, slide, symtab->symoff);
-        uintptr_t strAddr = fileoff_to_addr(header, slide, symtab->stroff);
-        if (!symAddr || !strAddr) continue;
-
-        const struct nlist_64 *symbols = (const struct nlist_64 *)symAddr;
-        const char *strtab = (const char *)strAddr;
-
-        for (uint32_t s = 0; s < symtab->nsyms; s++) {
-            uint32_t strx = symbols[s].n_un.n_strx;
-            if (strx == 0 || strx >= symtab->strsize) continue;
-            const char *symName = strtab + strx;
-            if (strstr(symName, "lua") && symbols[s].n_value != 0) {
-                found++;
-                if (listed < maxToList) {
-                    listed++;
-                    logLine([NSString stringWithFormat:@"  sym: %s (%s)", symName, imgName ?: "?"]);
-                }
-            }
-        }
-    }
-    return found;
-}
-
-static void resolveLuau(void) {
-    logLine(@"resolving luau...");
-
-    p_lua_newstate     = find_symbol("lua_newstate");
-    p_luaL_loadbuffer  = find_symbol("luaL_loadbuffer");
-    p_lua_pcall        = find_symbol("lua_pcall");
-    p_lua_gettop       = find_symbol("lua_gettop");
-    p_lua_settop       = find_symbol("lua_settop");
-    p_lua_tolstring    = find_symbol("lua_tolstring");
-    p_lua_getglobal    = find_symbol("lua_getglobal");
-    p_lua_setglobal    = find_symbol("lua_setglobal");
-    p_lua_type         = find_symbol("lua_type");
-    p_lua_pushcclosure = find_symbol("lua_pushcclosure");
-
-    logLine([NSString stringWithFormat:@"newstate=%p", p_lua_newstate]);
-    logLine([NSString stringWithFormat:@"loadbuf=%p", p_luaL_loadbuffer]);
-    logLine([NSString stringWithFormat:@"pcall=%p", p_lua_pcall]);
-    logLine([NSString stringWithFormat:@"gettop=%p", p_lua_gettop]);
-    logLine([NSString stringWithFormat:@"tolstring=%p", p_lua_tolstring]);
-
-    if (!p_lua_pcall || !p_luaL_loadbuffer) {
-        logLine(@"no luau syms — dumping lua* symbols...");
-        int n = dumpLuaSymbols(30);
-        logLine([NSString stringWithFormat:@"total lua* symbols: %d", n]);
-    }
-}
-
-// ── Probe: Roblox LuaVM object pattern — scan for lua_State candidate
-// Roblox stores its Lua VM state in a global. Try to walk _dyld images for
-// any symbol whose name contains "Lua" and print the value at that address.
-
-static void probeLuaGlobals(void) {
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const struct mach_header_64 *header =
-            (const struct mach_header_64 *)_dyld_get_image_header(i);
-        if (!header || header->magic != MH_MAGIC_64) continue;
-
-        intptr_t slide = _dyld_get_image_vmaddr_slide(i);
-        const struct load_command *cmd =
-            (const struct load_command *)((const uint8_t *)header + sizeof(struct mach_header_64));
-
-        const struct symtab_command *symtab = NULL;
-        for (uint32_t c = 0; c < header->ncmds; c++) {
-            if (cmd->cmd == LC_SYMTAB) { symtab = (const struct symtab_command *)cmd; break; }
-            cmd = (const struct load_command *)((const uint8_t *)cmd + cmd->cmdsize);
-        }
-        if (!symtab) continue;
-
-        uintptr_t symAddr = fileoff_to_addr(header, slide, symtab->symoff);
-        uintptr_t strAddr = fileoff_to_addr(header, slide, symtab->stroff);
-        if (!symAddr || !strAddr) continue;
-
-        const struct nlist_64 *symbols = (const struct nlist_64 *)symAddr;
-        const char *strtab = (const char *)strAddr;
-
-        for (uint32_t s = 0; s < symtab->nsyms; s++) {
-            uint32_t strx = symbols[s].n_un.n_strx;
-            if (strx == 0 || strx >= symtab->strsize) continue;
-            const char *symName = strtab + strx;
-            // Look for Roblox's Lua-global symbols — e.g. "g_luaState", "LuaState", "lua_State"
-            if (strstr(symName, "LuaVM") || strstr(symName, "luaVM") ||
-                strstr(symName, "LuaState") || strstr(symName, "luaState") ||
-                strstr(symName, "g_Lua") || strstr(symName, "gLua")) {
-                logLine([NSString stringWithFormat:@"global: %s", symName]);
-            }
-        }
-    }
-}
-
-static void pushLog(lua_State *L, int idx) {
-    if (!p_lua_tolstring) { logLine(@"tolstring null"); return; }
+static void runOnVM(NSString *src, int savedTop) {
+    void *bc = NULL;
     size_t len = 0;
-    const char *s = p_lua_tolstring(L, idx, &len);
-    if (!s) return;
-    NSString *msg = [[NSString alloc] initWithBytes:s length:len encoding:NSUTF8StringEncoding];
-    if (msg) logLine(msg);
+
+    if (ollie_compile_luau(src.UTF8String, src.length, &bc, &len) != 0) {
+        logLine(@"compile failed");
+        return;
+    }
+
+    void *T = p_newthread ? p_newthread(gRobloxLuaState) : NULL;
+    if (!T) {
+        free(bc);
+        logLine(@"lua_newthread returned null");
+        return;
+    }
+
+    setThreadIdentity(T);
+
+    int rc = p_luau_load(T, "@ollie", (const char *)bc, len, 0);
+    free(bc);
+
+    if (rc != 0) {
+        const char *err = p_tolstring ? p_tolstring(T, -1, NULL) : NULL;
+        logLine([NSString stringWithFormat:@"luau_load error: %s", err ? err : "?"]);
+        p_settop(gRobloxLuaState, savedTop);
+        return;
+    }
+
+    int drc = p_task_spawn ? p_task_spawn(T)
+                           : (p_task_defer ? p_task_defer(T) : -1);
+
+    p_settop(gRobloxLuaState, savedTop);
+    logLine([NSString stringWithFormat:@"scheduled %lu bytes (spawn rc=%d)",
+             (unsigned long)src.length, drc]);
 }
 
-static int lua_print(lua_State *L) {
-    int n = p_lua_gettop ? p_lua_gettop(L) : 0;
-    NSMutableArray *parts = [NSMutableArray array];
-    for (int i = 1; i <= n; i++) {
-        if (p_lua_tolstring) {
-            size_t len = 0;
-            const char *s = p_lua_tolstring(L, i, &len);
-            if (s) [parts addObject:[[NSString alloc] initWithBytes:s length:len encoding:NSUTF8StringEncoding]];
-            else [parts addObject:@"nil"];
+static void drainOnVM(void) {
+    if (tls_draining || !gRobloxLuaState || !gQueue) return;
+    if (gQueue.count == 0) return;
+    if (!p_newthread || !p_luau_load || !p_settop) return;
+
+    tls_draining = YES;
+
+    for (;;) {
+        NSString *src = nil;
+        @synchronized (gQueue) {
+            if (gQueue.count == 0) break;
+            src = gQueue.firstObject;
+            [gQueue removeObjectAtIndex:0];
         }
+        int saved = p_gettop ? p_gettop(gRobloxLuaState) : 0;
+        runOnVM(src, saved);
     }
-    logLine([parts componentsJoinedByString:@"\t"]);
-    return 0;
+
+    tls_draining = NO;
 }
 
-void execLua(NSString *code) {
-    logLine(@">>> execLua called");
+/* ---------- hooks ---------- */
 
-    if (!gRobloxLuaState) {
-        logLine(@"state=null — no lua_State captured");
-        return;
+static int hk_luau_load(void *L, const char *chunk, const char *data, size_t len, int env) {
+    if (!gRobloxLuaState && L) {
+        gRobloxLuaState = L;
+        logLine([NSString stringWithFormat:@"lua_State captured: %p", L]);
     }
-    if (!p_luaL_loadbuffer || !p_lua_pcall) {
-        logLine(@"loadbuf or pcall missing");
-        return;
-    }
-
-    if (p_lua_getglobal && p_lua_pushcclosure && p_lua_setglobal) {
-        p_lua_getglobal(gRobloxLuaState, "print");
-        if (p_lua_settop) p_lua_settop(gRobloxLuaState, -2);
-        p_lua_pushcclosure(gRobloxLuaState, lua_print, 0);
-        p_lua_setglobal(gRobloxLuaState, "print");
-    }
-
-    int st = p_luaL_loadbuffer(gRobloxLuaState, code.UTF8String, code.length, "@ollie");
-    if (st != 0) {
-        pushLog(gRobloxLuaState, -1);
-        if (p_lua_settop) p_lua_settop(gRobloxLuaState, -2);
-        return;
-    }
-
-    st = p_lua_pcall(gRobloxLuaState, 0, 0, 0);
-    if (st != 0) {
-        pushLog(gRobloxLuaState, -1);
-        if (p_lua_settop) p_lua_settop(gRobloxLuaState, -2);
-    } else {
-        logLine(@"✓ script executed");
-    }
+    if (gRobloxLuaState) drainOnVM();
+    return p_luau_load(L, chunk, data, len, env);
 }
+
+static int hk_task_spawn(void *L) {
+    if (gRobloxLuaState) drainOnVM();
+    return p_task_spawn(L);
+}
+
+static int hk_task_defer(void *L) {
+    if (gRobloxLuaState) drainOnVM();
+    return p_task_defer(L);
+}
+
+static void installHooks(void) {
+    uintptr_t base = rbxBase();
+    if (!base) return;
+
+    p_luau_load  = (t_luau_load)(base + RBX_RVA_LUAU_LOAD);
+    p_newthread  = (t_newthread)(base + RBX_RVA_LUA_NEWTHREAD);
+    p_gettop     = (t_gettop)(base + RBX_RVA_LUA_GETTOP);
+    p_settop     = (t_settop)(base + RBX_RVA_LUA_SETTOP);
+    p_tolstring  = (t_tolstring)(base + RBX_RVA_LUA_TOLSTRING);
+    p_task_spawn = (t_task)(base + RBX_RVA_TASK_SPAWN);
+    p_task_defer = (t_task)(base + RBX_RVA_TASK_DEFER);
+
+    uint32_t insn = 0;
+    if (!safeRead((uintptr_t)p_luau_load, &insn, sizeof(insn)) || insn == 0) {
+        logLine(@"luau_load unreadable — RVAs are for a different Roblox build");
+        return;
+    }
+    logLine([NSString stringWithFormat:@"luau_load %p first insn %08x",
+             p_luau_load, insn]);
+
+    void *orig = NULL;
+    MSHookFunction((void *)p_luau_load, (void *)hk_luau_load, &orig);
+    p_luau_load = (t_luau_load)orig;
+    if (!p_luau_load) { logLine(@"MSHookFunction(luau_load) failed"); return; }
+
+    orig = NULL;
+    MSHookFunction((void *)p_task_spawn, (void *)hk_task_spawn, &orig);
+    p_task_spawn = (t_task)orig;
+
+    orig = NULL;
+    MSHookFunction((void *)p_task_defer, (void *)hk_task_defer, &orig);
+    p_task_defer = (t_task)orig;
+
+    gHooked = YES;
+    logLine(@"hooks installed: luau_load capture + task.spawn/defer drain");
+}
+
+/* ---------- گشتی ---------- */
 
 void startExecutorHooks(void) {
     @autoreleasepool {
-        logLine(@"=== init ollie exec ===");
-        resolveLuau();
-        probeLuaGlobals();
-        logLine(@"hooks ready");
+        if (!gQueue) gQueue = [NSMutableArray new];
+        logLine(@"=== ollie exec boot ===");
+
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            for (int i = 0; i < 600 && !gHooked; i++) {
+                if (rbxBase()) installHooks();
+                if (gHooked) break;
+                usleep(100000);
+            }
+            if (!gHooked) logLine(@"gave up waiting for RobloxLib");
+        });
     }
+}
+
+void execLua(NSString *code) {
+    if (!code.length) return;
+    if (!gQueue) gQueue = [NSMutableArray new];
+
+    if (gOnLog && gPendingLog.length) {
+        @synchronized (gPendingLog) {
+            NSString *all = [gPendingLog copy];
+            [gPendingLog setString:@""];
+            for (NSString *line in [all componentsSeparatedByString:@"\n"])
+                if (line.length) gOnLog(line);
+        }
+    }
+
+    if (!gRobloxLuaState) {
+        logLine(@"no lua_State yet — enter a game, hook fires on first luau_load");
+        return;
+    }
+
+    @synchronized (gQueue) { [gQueue addObject:[code copy]]; }
+    logLine([NSString stringWithFormat:@"queued %lu bytes", (unsigned long)code.length]);
 }
 
 __attribute__((constructor)) static void executorInit(void) {
