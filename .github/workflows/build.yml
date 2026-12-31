@@ -34,10 +34,14 @@ jobs:
       - name: Fetch Luau compiler sources
         run: |
           git clone --depth 1 https://github.com/luau-lang/luau.git _luau
+          mkdir -p luau/Luau
+          cp -r _luau/Compiler/include/Luau/* luau/Luau/
+          cp -r _luau/Ast/include/Luau/* luau/Luau/
+          cp -r _luau/Common/include/Luau/* luau/Luau/
           mkdir -p luau/Compiler luau/Ast luau/Common
-          cp -r _luau/Compiler/src _luau/Compiler/include luau/Compiler/
-          cp -r _luau/Ast/src _luau/Ast/include luau/Ast/
-          cp -r _luau/Common/src _luau/Common/include luau/Common/
+          cp -r _luau/Compiler/src luau/Compiler/
+          cp -r _luau/Ast/src luau/Ast/
+          cp -r _luau/Common/src luau/Common/
           rm -rf _luau
 
       - name: Build dylib
