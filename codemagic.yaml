@@ -10,52 +10,39 @@ workflows:
     scripts:
       - name: Install deps
         script: |
-          set -e
-          brew install ldid || true
-          brew install make || true
+          set -euo pipefail
+          brew install ldid make || true
           xcodebuild -version || true
 
       - name: Install Theos
         script: |
-          set -e
-          git clone --recursive --depth 1 https://github.com/theos/theos.git $THEOS
-          mkdir -p $THEOS/sdks
+          set -euo pipefail
+          rm -rf "$THEOS" /tmp/sdks
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/sdks"
           git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
-          cp -r /tmp/sdks/iPhoneOS16.5.sdk $THEOS/sdks/ || \
-          cp -r /tmp/sdks/iPhoneOS15.6.sdk $THEOS/sdks/ || true
-          ls $THEOS/sdks/
+          if [ -d /tmp/sdks/iPhoneOS16.5.sdk ]; then
+            cp -r /tmp/sdks/iPhoneOS16.5.sdk "$THEOS/sdks/"
+          elif [ -d /tmp/sdks/iPhoneOS15.6.sdk ]; then
+            cp -r /tmp/sdks/iPhoneOS15.6.sdk "$THEOS/sdks/"
+          fi
+          ls -la "$THEOS/sdks/"
 
       - name: Fetch Luau compiler sources
         script: |
-          set -euxo pipefail
-          rm -rf _luau luau
-          git clone --depth 1 https://github.com/luau-lang/luau.git _luau
-          mkdir -p luau/Luau luau/Compiler/include luau/Ast/include luau/Common/include
-          cp -r _luau/Compiler/include/. luau/Compiler/include/
-          cp -r _luau/Ast/include/. luau/Ast/include/
-          cp -r _luau/Common/include/. luau/Common/include/
-          cp -r _luau/Compiler/include/Luau/. luau/Luau/
-          cp -r _luau/Ast/include/Luau/. luau/Luau/
-          cp -r _luau/Common/include/Luau/. luau/Luau/
-          BYTECODE_HDR="$(find _luau -name 'BytecodeBuilder.h' | head -n 1)"
-          if [ -n "$BYTECODE_HDR" ]; then
-            cp "$BYTECODE_HDR" luau/Luau/
-            cp "$BYTECODE_HDR" luau/Compiler/include/
-          fi
-          cp -r _luau/Compiler/src luau/Compiler/
-          cp -r _luau/Ast/src luau/Ast/
-          cp -r _luau/Common/src luau/Common/
-          rm -rf _luau
-          ls -la luau/Compiler/include/luacode.h luau/Luau/Compiler.h
+          set -euo pipefail
+          rm -rf luau
+          git clone --depth 1 https://github.com/luau-lang/luau.git luau
+          ls -la luau/Compiler/include/Luau/Compiler.h luau/Compiler/include/luacode.h luau/Compiler/src/BytecodeBuilder.cpp
 
       - name: Build dylib
         script: |
-          set -e
+          set -euo pipefail
           export THEOS="$HOME/theos"
           export PATH="$THEOS/bin:$PATH"
-          rm -rf .theos
-          make -j$(sysctl -n hw.ncpu) || make
-          find . -name '*.dylib' -print
+          rm -rf .theos packages
+          make -j$(sysctl -n hw.ncpu)
+          find .theos -name '*.dylib' -print
 
     artifacts:
       - .theos/obj/**/*.dylib
